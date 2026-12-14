@@ -1293,7 +1293,6 @@ sub run_tests {
         # Once a (*COMMIT) has been backtracked into, no later position
         # may be tried, including the end of the string, which the
         # boundary searches try last.  A UTF-8 target used to try it.
-        local $::TODO = "boundary searches try the end of a UTF-8 string after (*COMMIT)";
 
         for my $test (
             [ '\b(*COMMIT)',      "a"   ],
