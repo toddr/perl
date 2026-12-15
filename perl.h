@@ -5902,6 +5902,21 @@ EXTCONST char PL_no_symref[] __attribute__deprecated__
   INIT("Can't use string (\"%.32s\") as %s ref while \"strict refs\" in use");
 EXTCONST char PL_no_symref_sv[]
   INIT("Can't use string (\"%" SVf32 "\"%s) as %s ref while \"strict refs\" in use");
+#ifdef PERL_CORE
+/* The "..." that PL_no_symref_sv adds when SVf32 leaves part of the
+ * string out. Like SVf32, it counts characters in a UTF-8 string, and
+ * it stops counting after 32 characters. */
+#  define SYMREF_ELLIPSIS_PVN(pv, len, utf8)                            \
+    (((utf8) ? (STRLEN)(utf8_hop_forward((const U8 *)(pv), 32,         \
+                                         (const U8 *)(pv) + (len))      \
+                        - (const U8 *)(pv))                             \
+             : 32) < (len)                                              \
+     ? "..." : "")
+#  define SYMREF_ELLIPSIS(sv)                                           \
+    (SvPOKp(sv)                                                         \
+     ? SYMREF_ELLIPSIS_PVN(SvPVX_const(sv), SvCUR(sv), DO_UTF8(sv))     \
+     : "")
+#endif
 
 EXTCONST char PL_no_usym[]
   INIT("Can't use an undefined value as %s reference");
