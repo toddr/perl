@@ -562,6 +562,16 @@ translated as if it were a Unicode code point when it came after a
 C<\N{}> that gives more than one character, such as C<\N{U+41.42}> or a
 named sequence.  This was a regression in Perl 5.44.0.
 
+=item *
+
+A property with an empty value, such as C<\p{name=}> or C<\p{gc=}>, was
+taken as the start of a wildcard, because the check for one looked at
+the character after the property, and died with "Unicode property
+wildcard not terminated".  So did C<\p{name=\}> and C<\p{gc=\}>.  A
+property whose value was only space, such as C<\p{gc= }>, compiled to
+the set of some unrelated property.  These now all die with "Can't find
+Unicode property definition", as C<\p{name= }> already did.
+
 =back
 
 =head1 Known Problems
