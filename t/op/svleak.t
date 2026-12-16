@@ -15,7 +15,7 @@ BEGIN {
 
 use Config;
 
-plan tests => 161;
+plan tests => 180;
 
 # run some code N times. If the number of SVs at the end of loop N is
 # greater than (N-1)*delta at the end of loop 1, we've got a leak
@@ -617,6 +617,118 @@ EOF
 }
 
 
+# \p{Name=...} looks the name up through charnames when the pattern is
+# compiled.  Under 'use bytes' a name above 0xFF is its octets.
+
+{
+    my $i = 0;
+    for my $name ('LATIN SMALL LETTER E WITH ACUTE',
+                  'LATIN CAPITAL LETTER A WITH MACRON',
+                  'LATIN CAPITAL LETTER A WITH MACRON AND GRAVE')
+    {
+        ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x\p{Name=$name}/ },
+               "\\p{Name=$name}");
+    }
+    for my $name ('LATIN CAPITAL LETTER A WITH MACRON',
+                  'LATIN CAPITAL LETTER A WITH MACRON AND GRAVE')
+    {
+        ::leak(5, 0, sub {
+            use bytes;
+            my $x = $i++;
+            my $r = qr/x$x\p{Name=$name}/;
+        }, "\\p{Name=$name} under 'use bytes'");
+    }
+
+    # Within Latin-1 it switches to Unicode rules after the lookup, which
+    # after \w restarts the parse
+    ::leak(5, 0, sub {
+        use bytes;
+        my $x = $i++;
+        my $r = qr/x$x\w\p{Name=LATIN SMALL LETTER E WITH ACUTE}/;
+    }, "... restarting the parse under 'use bytes'");
+}
+
+# A named sequence in a bracketed class is matched as an alternation
+
+{
+    my $i = 0;
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        my $r = qr/x${x}[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]/;
+    }, '\N{} of a sequence in a class');
+}
+
+# Inverting such a class uses only the first character of the sequence.  A
+# character that folds to several, as \x{DF} does under /i, is matched as
+# an alternation too.
+
+{
+    my $i = 0;
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        my $r = qr/x${x}[^\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}]/;
+    }, 'inverting a class with a \N{} sequence');
+    ::leak(5, 0, sub { my $x = $i++; my $r = qr/x${x}[\x{DF}]/i },
+           'a multi-character fold in a class');
+}
+
+# A \p{name=/.../} wildcard matches against every name charnames knows.
+# Under 'use bytes' the lookup comes before a restart of the parse.
+
+{
+    no warnings 'experimental::uniprop_wildcards';
+    my $i = 0;
+    my $wild = '\p{name=/^LATIN SMALL LETTER [AE] WITH MACRON\z/}';
+    ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x$wild/ },
+           '\p{name=/.../}');
+    ::leak(5, 0, sub { use bytes; my $x = $i++; my $r = qr/x$x\w$wild/ },
+           "... restarting the parse under 'use bytes'");
+}
+
+# A wildcard on another property matches against that property's values
+
+{
+    no warnings 'experimental::uniprop_wildcards';
+    my $i = 0;
+    ::leak(5, 0, sub { my $x = $i++; my $r = qr/x$x\p{gc=\/^L\/}/ },
+           '\p{gc=/.../}');
+}
+
+# Compiling a pattern can die after such a lookup, or after a sequence or
+# a multi-character fold is added to a class
+
+{
+    my $i = 0;
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x$x(?[ \N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE} ])/ };
+    }, 'a \N{} sequence in (?[ ])');
+
+    my $seq = 'LATIN CAPITAL LETTER A WITH MACRON AND GRAVE';
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x$x\p{Name=NO SUCH CHARACTER NAME}/ };
+    }, 'an unknown \p{Name=...}');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x${x}[^\p{Name=$seq}]/ };
+    }, 'inverting a class with a \p{Name=...} sequence');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x$x(?[ \p{Name=$seq} ])/ };
+    }, '... or a \p{Name=...} sequence in (?[ ])');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval {
+            qr/x${x}[\N{LATIN CAPITAL LETTER A WITH MACRON AND GRAVE}\p{NoSuchProperty}]/;
+        };
+    }, 'a class that dies after a sequence');
+    ::leak(5, 0, sub {
+        my $x = $i++;
+        eval { qr/x${x}[\x{DF}\p{NoSuchProperty}]/i };
+    }, '... or after a multi-character fold');
+}
+
 # dying while compiling a regex with codeblocks imported from an embedded
 # qr// could leak
 
@@ -627,6 +739,19 @@ EOF
         eval { /$r$c/ }
     }
     ::leak(2, 0, \&codeblocks, q{leaking embedded qr codeblocks});
+}
+
+# Under 'use bytes' a \N{U+...} sequence can switch the pattern to Unicode
+# rules and restart the parse after its substitute pattern is built
+
+{
+    my $i = 0;
+    my sub restart {
+        use bytes;
+        my $x = $i++;
+        my $r = qr/x$x\xE9\N{U+E9.E8}/i;
+    }
+    ::leak(5, 0, \&restart, q{\N{U+...} sequence restarting the parse});
 }
 
 {
