@@ -562,6 +562,12 @@ translated as if it were a Unicode code point when it came after a
 C<\N{}> that gives more than one character, such as C<\N{U+41.42}> or a
 named sequence.  This was a regression in Perl 5.44.0.
 
+=item *
+
+The script run check in C<(*sr:...)> and C<(*asr:...)> is no longer lost
+when the pattern has to be parsed again, for instance because it has a code
+point above 0xFF in the script run.
+
 =back
 
 =head1 Known Problems
