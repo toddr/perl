@@ -4349,8 +4349,6 @@ S_new_ctype(pTHX_ const char *newctype, bool force)
         }
     }
 
-#    ifdef MB_CUR_MAX
-
     /* We only handle single-byte locales (outside of UTF-8 ones); so if this
      * locale requires more than one byte, there are going to be BIG problems.
      * */
@@ -4388,8 +4386,6 @@ S_new_ctype(pTHX_ const char *newctype, bool force)
             }
         }
     }
-
-#    endif
 
     DEBUG_Lv(PerlIO_printf(Perl_debug_log, "check_for_problems=%d\n",
                                            check_for_problems));
@@ -5384,8 +5380,6 @@ S_is_locale_utf8(pTHX_ const char * locale)
 #      define TEARDOWN_FOR_IS_LOCALE_UTF8                                   \
                       restore_toggled_locale_c(LC_CTYPE, orig_CTYPE_locale)
 
-#      ifdef MB_CUR_MAX
-
     /* If there are fewer bytes available in this locale than are required
      * to represent the largest legal UTF-8 code point, this isn't a UTF-8
      * locale. */
@@ -5395,7 +5389,6 @@ S_is_locale_utf8(pTHX_ const char * locale)
         return false;
     }
 
-#      endif
 #      if defined(HAS_MBTOWC) || defined(HAS_MBRTOWC)
 
          /* With these functions, we can definitively determine a locale's
@@ -8354,7 +8347,6 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
                                const char * locale,
                                const char ** new_codeset)
 {
-    PERL_ARGS_ASSERT_MY_STRFTIME;
 
 #  define NAME_INDICATES_UTF8       0x1
 #  define MB_CUR_MAX_SUGGESTS_UTF8  0x2
@@ -8382,11 +8374,11 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
      * number on some platforms for the C locale, but for no others.  That
      * locale was already ruled out in the code that called this function.  (If
      * MB_CUR_MAX returned too small a number, that would break a lot of
-     * things, and likely would be quickly corrected by the vendor.)  khw has
-     * some confidence that it doesn't return >1 when 1 is meant, as that would
-     * trigger a Perl warning, and we've had no reports of invalid occurrences
-     * of such. */
-#  ifdef MB_CUR_MAX
+     * things, and likely would be quickly corrected by the vendor.  If we
+     * have found any locales that are broken like this, they should be listed
+     * near the top of t/loc_tools.pl.)  khw has some confidence that it
+     * doesn't return >1 when 1 is meant, as that would trigger a Perl
+     * warning, and we've had no reports of invalid occurrences of such. */
 
     /* If there are fewer bytes available in this locale than are required to
      * represent the largest legal UTF-8 code point, this definitely isn't a
@@ -8455,10 +8447,8 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
      * out such a locale as being UTF-8, even if the code set name checked
      * above isn't correct.) */
 
-#  endif    /* has MB_CUR_MAX */
-
-    /* Here, MB_CUR_MAX is not available, or was inconclusive.  What we do is
-     * to look at various strings associated with the locale:
+    /* Here, MB_CUR_MAX was inconclusive.  What we do is to look at various
+     * strings associated with the locale:
      *  1)  If any are illegal UTF-8, the locale can't be UTF-8.
      *  2)  If all are legal UTF-8, and some non-ASCII characters are present,
      *      it is likely to be UTF-8, because of the strictness of UTF-8
@@ -8644,9 +8634,9 @@ S_maybe_override_codeset(pTHX_ const char * codeset,
      *              nl_langinfo() to access, which we don't have.
      */
 
-    /* Otherwise, assume the locale isn't UTF-8.  This can be wrong if we don't
-     * have MB_CUR_MAX, and the locale is English without UTF-8 in its name,
-     * and with a dollar currency symbol. */
+    /* Otherwise, assume the locale isn't UTF-8.  This can be wrong if
+     * MB_CUR_MAX doesn't work properly, and the locale is English without
+     * UTF-8 in its name, and with a dollar currency symbol. */
     return false;     /* No override */
 }
 
@@ -8766,7 +8756,7 @@ is; you can search the internet for details.)
 There is no limit (outside the size of C<int>) for the value of C<tm_year>,
 but sufficiently negative values (for earlier than 1900) may have different
 results on different systems and locales.  Some libc implementations may know
-when a given locale adopted the Greorian calendar, and adjust for that.
+when a given locale adopted the Gregorian calendar, and adjust for that.
 Others will not.  (And some countries didn't adopt the Gregorian calendar
 until after 1900.)  Probably all implementations assume modern time zones go
 back forever, before they were actually invented, starting in the last half of
@@ -8791,7 +8781,7 @@ underlying libc implementations treat this as a hint instead of a mandate.
 
 =item C<isdst> is E<lt>0
 
-The function is to itself try to calculate if daylight savings time is in
+The function is itself to try to calculate if daylight savings time is in
 effect.  More recent libc implementations are better at this than earlier
 ones.
 
@@ -8824,6 +8814,7 @@ Perl_my_strftime(pTHX_ const char *fmt, int sec, int min, int hour,
                        int mday, int mon, int year, int wday, int yday,
                        int isdst)
 {   /* Documented above */
+    PERL_ARGS_ASSERT_MY_STRFTIME;
     PERL_UNUSED_ARG(wday);
     PERL_UNUSED_ARG(yday);
 
@@ -9003,7 +8994,7 @@ S_ints_to_tm(pTHX_ struct tm * mytm,
          * directly. */
         (void) mktime(which_tm);
 
-        MKTIME_UNLOCK;
+        PERL_MKTIME_UNLOCK;
         restore_toggled_locale_c(LC_TIME, orig_TIME_locale);
 
 #  ifndef ALWAYS_RUN_MKTIME
