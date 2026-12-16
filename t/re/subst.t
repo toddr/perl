@@ -10,8 +10,6 @@ BEGIN {
 use Config;
 use constant constcow => *Config::{NAME};
 
-plan(tests => 285);
-
 $_ = 'david';
 $a = s/david/rules/r;
 ok( $_ eq 'david' && $a eq 'rules', 'non-destructive substitute' );
@@ -681,6 +679,37 @@ fresh_perl_is( '$_="abcdef"; s/bc|(.)\G(.)/$1 ? "[$1-$2]" : "XX"/ge; print' => '
 fresh_perl_is( '$_="abcdefg123456"; s/(?<=...\G)?(\d)/($1)/; print' => 'abcdefg(1)23456', {},
                 'positive GPOS lookbehind regex substitution failure #114884' );
 
+# A \G alternative that would need the match to start before the end of
+# the previous one must not stop a later alternative from matching.
+{
+    my ($s, $count);
+
+    $s = "000";
+    $count = $s =~ s/00|0\G/X/g;
+    is($count, 1, 's/00|0\G/X/g count');
+    is($s, "X0", 's/00|0\G/X/g result');
+
+    $s = "aaaab";
+    $count = $s =~ s/aa|x\G/X/g;
+    is($count, 2, 's/aa|x\G/X/g count');
+    is($s, "XXb", 's/aa|x\G/X/g result');
+
+    $s = "aaaab";
+    $count = $s =~ s/aa|x\G/"X"/ge;
+    is($count, 2, 's/aa|x\G/"X"/ge count');
+    is($s, "XXb", 's/aa|x\G/"X"/ge result');
+
+    $s = "ab x x";
+    $count = $s =~ s/x|\w+\G/X/g;
+    is($count, 2, 's/x|\w+\G/X/g count');
+    is($s, "ab X X", 's/x|\w+\G/X/g result');
+
+    $s = "\x{100}" x 5;
+    $count = $s =~ s/\x{100}\x{100}|x\G/X/g;
+    is($count, 2, 's/\x{100}\x{100}|x\G/X/g count');
+    is($s, "XX\x{100}", 's/\x{100}\x{100}|x\G/X/g result');
+}
+
 # s/..\G//g should stop after the first iteration, rather than working its
 # way backwards, or looping infinitely, or SEGVing (for example)
 {
@@ -996,7 +1025,7 @@ SKIP:{
 	/e;
     };
     is $locker{key}, '3', 'locking target in $hash{key} =~ s//.../e';
-    like $@, qr/^Modification of a read-only value/, 'err msg' . ($@ ? ": $@" : "");
+    like $@, qr/^Modification of a read-only value/, 'err msg';
 }
 delete $::{does_not_exist}; # just in case
 eval { no warnings; $::{does_not_exist}=~s/(?:)/*{"does_not_exist"}; 4/e };
@@ -1214,3 +1243,5 @@ __EOF__
     is($g, "*m\xe9in::\x{100}a", "byte replacement, UTF-8 glob copy target");
     ok(utf8::valid($g), "... result is valid UTF-8");
 }
+
+done_testing();
