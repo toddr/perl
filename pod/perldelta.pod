@@ -562,6 +562,15 @@ translated as if it were a Unicode code point when it came after a
 C<\N{}> that gives more than one character, such as C<\N{U+41.42}> or a
 named sequence.  This was a regression in Perl 5.44.0.
 
+=item *
+
+Interpolating an array such as C<@$>, C<@:> or C<@1> into a string or
+pattern again gives the "Possible unintended interpolation" warning when
+the array does not exist.  Only the scalars of these names are built in.
+The warning had been lost since Perl 5.26, so a pattern such as
+C</^@@.*@@$/>, in which the final C<@$> interpolates an empty array and
+leaves C</^@@.*@/>, went unreported.  [GH #19286]
+
 =back
 
 =head1 Known Problems
