@@ -562,6 +562,12 @@ translated as if it were a Unicode code point when it came after a
 C<\N{}> that gives more than one character, such as C<\N{U+41.42}> or a
 named sequence.  This was a regression in Perl 5.44.0.
 
+=item *
+
+C<(*ACCEPT)> now ends exactly the capture groups it is inside. After
+backtracking it could also set a group that had not taken part in the match,
+and after a subpattern call it could leave a group it was inside unset.
+
 =back
 
 =head1 Known Problems
