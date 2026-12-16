@@ -12,8 +12,6 @@ BEGIN {
     }
 }
 
-plan 49;
-
 fresh_perl_is <<'CODE', '781745', {}, '(?{}) has its own lexical scope';
  my $x = 7; my $a = 4; my $b = 5;
  print "a" =~ /(?{ print $x; my $x = 8; print $x; my $y })a/;
@@ -370,6 +368,11 @@ SKIP: {
     sub f3 { "AB" =~ /A${r}B/ }
     f3();
     is ($s, \&f3, '__SUB__ qr multi');
+
+    my $r4 = qr/(?{ $s = &CORE::__SUB__(); })/;
+    sub f4 { "" =~ $r4 }
+    f4();
+    is ($s, \&f4, '&CORE::__SUB__ qr');
 }
 
 # RT #133879
@@ -383,3 +386,5 @@ CODE
     qr/Constant\(qq\) unknown/,
     { stderr => 1 },
     'qr/\(?{';
+
+done_testing();
