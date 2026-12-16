@@ -15,7 +15,7 @@ BEGIN {
 
 use Config;
 
-plan tests => 161;
+plan tests => 163;
 
 # run some code N times. If the number of SVs at the end of loop N is
 # greater than (N-1)*delta at the end of loop 1, we've got a leak
@@ -769,4 +769,34 @@ package GH16197 {
          sub { eval { "" =~ /(?{ local $x99;  $x99 = 9 })/; }; },
          "no leak in \$^R copy during stack unwind",
     );
+}
+
+{
+    # When a recursive call from the replacement compiles a new pattern
+    # for the op that s///e is using, pp_substcont puts the old pattern
+    # back. That must not leave an extra reference to it behind. Each
+    # run uses a new pattern, so a leaked one shows up as new SVs.
+    sub subst_put_back {
+        my ($str, $pat, $depth) = @_;
+        $str =~ s/$pat/do {
+            my $d = $1;
+            "<$d" . ($depth ? "" : subst_put_back("xy", '(y)', 1)) . ">";
+        }/ge;
+        return $str;
+    }
+    sub subst_put_back_empty {
+        my ($str, $pat, $depth) = @_;
+        $str =~ /$pat/ or return $str;
+        $str =~ s//do {
+            my $d = $1;
+            "<$d" . ($depth ? "" : subst_put_back_empty("xy", '(y)', 1)) . ">";
+        }/ge;
+        return $str;
+    }
+
+    my $i = 0;
+    leak(5, 0, sub { subst_put_back("a1b2", '(\d)(?#' . $i++ . ')', 0) },
+         "s/\$pat/EXPR/ge doesn't leak a pattern it puts back");
+    leak(5, 0, sub { subst_put_back_empty("a1b2", '(\d)(?#' . $i++ . ')', 0) },
+         "s//EXPR/ge doesn't leak a pattern it puts back");
 }
